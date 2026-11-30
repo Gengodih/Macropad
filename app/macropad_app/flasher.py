@@ -121,6 +121,35 @@ def wait_for_rom_port(timeout=20.0, cancel=None, before=()):
     return None
 
 
+def wait_port_free(port, timeout=8.0, cancel=None) -> bool:
+    """True once the port can be opened. Right after another program (or the
+    app's own link) closed it, Windows may still report it busy for a moment.
+    DTR and RTS stay off, so a board in flash mode is not reset by this."""
+    import serial
+    end = time.monotonic() + timeout
+    while True:
+        if cancel is not None and cancel.is_set():
+            return False
+        ser = serial.Serial()
+        ser.port = port
+        ser.dtr = False
+        ser.rts = False
+        try:
+            ser.open()
+            ser.close()
+            return True
+        except (serial.SerialException, OSError) as e:
+            if time.monotonic() >= end:
+                log.info("%s stays busy: %s", port, e)
+                return False
+        time.sleep(0.3)
+
+
+def port_busy_error(text) -> bool:
+    t = str(text).lower()
+    return "could not open port" in t or "permissionerror" in t or "zugriff verweigert" in t or "access is denied" in t
+
+
 class _Capture(io.TextIOBase):
     """Collects esptool's output, turns its progress lines into a fraction and
     stops esptool (by raising) when the user cancels."""

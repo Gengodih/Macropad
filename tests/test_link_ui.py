@@ -378,15 +378,45 @@ class WindowTests(unittest.TestCase):
         w.link.resume = lambda: None
         with mock.patch.object(self.dialogs, "BoardSetupDialog", Accept), \
              mock.patch.object(flasher, "wait_for_rom_port", lambda *a, **k: "COM7"), \
+             mock.patch.object(flasher, "wait_port_free", lambda *a, **k: True), \
              mock.patch.object(flasher, "flash_new_board",
                                lambda b, port, p, c, erase_all, stage: got.append((port, erase_all))), \
              mock.patch.object(flasher, "wait_for_pad", lambda *a, **k: True):
             w.setup_board()
             self.assertTrue(wait_for(lambda: not w.flashing, 10))
         self.assertEqual(got, [("COM7", True)])
-        self.assertEqual(paused, [False])              # no pad connected: nothing to restart
+        # no pad connected: the link lets go of the ports while the dialog is open, nothing to restart
+        self.assertEqual(paused, [False, False])
         self.assertTrue(self.settings.data["pad_sync_pending"])
         self.assertIn(w.bundle.version, w._progress.stage.text())
+        w._progress.accept()
+
+    def test_setup_board_busy_port_and_cancel(self):
+        from macropad_app import flasher
+        w = self.win
+        resumed = []
+        w.link.pause = lambda enter_bootloader=False, timeout=5.0: True
+        w.link.resume = lambda: resumed.append(1)
+
+        class Answer:
+            erase = False
+            ok = False
+
+            def __init__(self, *a):
+                pass
+
+            def exec(self):
+                return Answer.ok
+        with mock.patch.object(self.dialogs, "BoardSetupDialog", Answer):
+            w.setup_board()                            # cancelled: the link takes over again
+            self.assertEqual(resumed, [1])
+            Answer.ok = True
+            with mock.patch.object(flasher, "wait_for_rom_port", lambda *a, **k: "COM10"), \
+                 mock.patch.object(flasher, "wait_port_free", lambda *a, **k: False):
+                w.setup_board()
+                self.assertTrue(wait_for(lambda: not w.flashing, 10))
+        self.assertIn("COM10", w._progress.stage.text())
+        self.assertIn("Arduino IDE", w._progress.stage.text())
         w._progress.accept()
 
     def test_language_switch_rebuilds(self):

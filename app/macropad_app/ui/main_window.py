@@ -693,18 +693,26 @@ class MainWindow(QMainWindow):
             return
         if not dialogs.ask(self, T("fw_flash_q", v=self.bundle.version, s=self.bundle.estimate_seconds())):
             return
-        self._run_flash(new_board=False, erase=False)
+        self._run_flash(new_board=False, erase=False, pad_connected=self.link_status == "connected")
 
     def setup_board(self):
         """Developer tool: first install on a new T-Display-S3 (or one with other firmware)."""
         if not self.bundle or self.flashing or self._progress is not None:
             return
-        d = dialogs.BoardSetupDialog(self, self.bundle, self.link_status == "connected")
+        # Only a pad that answered with its firmware version counts as a Macro Pad here.
+        # A board in flash mode (or with other firmware) also gets a COM port, and the
+        # link would otherwise keep it open: let go of it while the user sets it up.
+        pad = self.link_status == "connected" and bool(self.pad_firmware)
+        if not pad:
+            self.link.pause(enter_bootloader=False)
+        d = dialogs.BoardSetupDialog(self, self.bundle, pad)
         if not d.exec():
+            if not pad:
+                self.link.resume()
             return
-        self._run_flash(new_board=True, erase=d.erase)
+        self._run_flash(new_board=True, erase=d.erase, pad_connected=pad)
 
-    def _run_flash(self, new_board, erase):
+    def _run_flash(self, new_board, erase, pad_connected):
         self.flashing = True
         self._cancel.clear()
         self._show_status()
@@ -718,10 +726,11 @@ class MainWindow(QMainWindow):
         self._progress.finished.connect(self._progress_closed)
         self._progress.open()
         bundle, link, bridge, cancel = self.bundle, self.link, self.bridge, self._cancel
-        was_connected = self.link_status == "connected"
+        was_connected = pad_connected
         stages = {"erase": T("prog_erasing"), "write": T("prog_writing")}
 
         def work():
+            port = None
             try:
                 bridge.flash_stage.emit(T("prog_bootloader") if was_connected else T("prog_find_board"))
                 before = flasher.rom_ports() if was_connected else []
@@ -733,6 +742,10 @@ class MainWindow(QMainWindow):
                     raise flasher.FlashError(T("setup_not_found") if new_board else
                                              "the pad did not show up in update mode - unplug it, hold BOOT "
                                              "while plugging it back in, then try again")
+                if not flasher.wait_port_free(port, 8, cancel):
+                    if cancel.is_set():
+                        raise flasher.FlashError(T("cancelled"))
+                    raise flasher.FlashError(T("port_busy", port=port))
                 bridge.flash_stage.emit(T("prog_writing"))
                 progress = lambda f, s: bridge.flash_progress.emit(f, s)        # noqa: E731
                 stage = lambda name: bridge.flash_stage.emit(stages.get(name, ""))  # noqa: E731
@@ -748,6 +761,8 @@ class MainWindow(QMainWindow):
                     bridge.flash_done.emit(True, T("flash_ok", v=bundle.version))
             except Exception as e:
                 msg = str(e)
+                if port and flasher.port_busy_error(msg):
+                    msg = T("port_busy", port=port)
                 bridge.flash_done.emit(False, T("cancelled") if msg in ("cancelled", T("cancelled"))
                                        else T("flash_failed", e=msg))
             finally:

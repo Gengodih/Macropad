@@ -394,6 +394,28 @@ class FlasherTests(unittest.TestCase):
         self.assertGreater(flasher.load_bundle().estimate_seconds(erase=True),
                            flasher.load_bundle().estimate_seconds())
 
+    def test_wait_port_free(self):
+        import serial
+        tries = []
+
+        class Port:
+            def __init__(self):
+                self.dtr = self.rts = None
+
+            def open(self):
+                tries.append((self.dtr, self.rts))
+                if len(tries) < 3:
+                    raise serial.SerialException("could not open port 'COM10': PermissionError(13, 'Zugriff verweigert')")
+
+            def close(self):
+                pass
+        with mock.patch.object(serial, "Serial", Port), mock.patch.object(flasher.time, "sleep", lambda s: None):
+            self.assertTrue(flasher.wait_port_free("COM10", timeout=5))
+        self.assertEqual(len(tries), 3)
+        self.assertEqual(tries[0], (False, False))     # never resets a board that waits in flash mode
+        self.assertTrue(flasher.port_busy_error("could not open port 'COM10': PermissionError(13, ...)"))
+        self.assertFalse(flasher.port_busy_error("Failed to connect to ESP32-S3"))
+
     def test_wait_for_rom_port(self):
         seq = iter([["COM7"], ["COM7"], [], [], ["COM9"], ["COM9"], ["COM9"], ["COM9"], ["COM9"], ["COM9"]] + [["COM9"]] * 50)
         with mock.patch.object(flasher, "rom_ports", side_effect=lambda: next(seq)), \

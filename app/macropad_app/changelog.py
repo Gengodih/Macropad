@@ -2,6 +2,12 @@
 and put into the release, so the app can show what an update brings."""
 
 CHANGES = {
+    "1.7.1": {
+        "en": ["New board setup: the app no longer blocks the board's COM port itself, and a port that "
+               "another program uses is named with a hint what to close"],
+        "de": ["Neues Board einrichten: Die App blockiert den COM-Port des Boards nicht mehr selbst, und wenn "
+               "ein anderes Programm ihn benutzt, sagt sie, was du schließen musst"],
+    },
     "1.7.0": {
         "en": ["For developers: set up a brand-new T-Display-S3 straight from the app "
                "(Update & Repair → New board), no PlatformIO or Arduino IDE needed",

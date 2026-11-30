@@ -295,6 +295,11 @@ TEXTS = {
     "setup_ok_replug": ("Firmware v{v} is on the board. If its screen stays dark, press RST once or plug it in again.",
                         "Firmware v{v} ist auf dem Board. Bleibt der Bildschirm dunkel, drück einmal RST oder "
                         "steck es neu ein."),
+    "port_busy": ("{port} is in use by another program. Close for example the Arduino IDE (serial monitor), "
+                  "PlatformIO, a terminal program or a web flasher page in the browser, then try again",
+                  "{port} wird gerade von einem anderen Programm benutzt. Schließ z. B. die Arduino IDE "
+                  "(seriellen Monitor), PlatformIO, ein Terminalprogramm oder eine Web-Flasher-Seite im Browser "
+                  "und versuch es noch einmal"),
     "prog_setup": ("Setting up the board", "Board wird eingerichtet"),
     "prog_find_board": ("Looking for the board in flash mode...", "Suche das Board im Flash-Modus..."),
     "prog_erasing": ("Erasing the flash (takes up to a minute)...",
