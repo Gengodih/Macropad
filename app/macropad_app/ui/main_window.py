@@ -693,6 +693,18 @@ class MainWindow(QMainWindow):
             return
         if not dialogs.ask(self, T("fw_flash_q", v=self.bundle.version, s=self.bundle.estimate_seconds())):
             return
+        self._run_flash(new_board=False, erase=False)
+
+    def setup_board(self):
+        """Developer tool: first install on a new T-Display-S3 (or one with other firmware)."""
+        if not self.bundle or self.flashing or self._progress is not None:
+            return
+        d = dialogs.BoardSetupDialog(self, self.bundle, self.link_status == "connected")
+        if not d.exec():
+            return
+        self._run_flash(new_board=True, erase=d.erase)
+
+    def _run_flash(self, new_board, erase):
         self.flashing = True
         self._cancel.clear()
         self._show_status()
@@ -700,32 +712,44 @@ class MainWindow(QMainWindow):
         # the pad comes back with this firmware: send the settings to it afterwards
         self.settings.data["pad_sync_pending"] = True
         self.settings.save()
-        self._progress = dialogs.ProgressDialog(self, T("prog_flash"), confirm_cancel=T("prog_cancel_q"))
+        title = T("prog_setup") if new_board else T("prog_flash")
+        self._progress = dialogs.ProgressDialog(self, title, confirm_cancel=T("prog_cancel_q"))
         self._progress.cancel_requested.connect(self._cancel.set)
         self._progress.finished.connect(self._progress_closed)
         self._progress.open()
         bundle, link, bridge, cancel = self.bundle, self.link, self.bridge, self._cancel
         was_connected = self.link_status == "connected"
+        stages = {"erase": T("prog_erasing"), "write": T("prog_writing")}
 
         def work():
             try:
-                bridge.flash_stage.emit(T("prog_bootloader"))
-                before = flasher.rom_ports()
+                bridge.flash_stage.emit(T("prog_bootloader") if was_connected else T("prog_find_board"))
+                before = flasher.rom_ports() if was_connected else []
                 link.pause(enter_bootloader=was_connected)
-                port = flasher.wait_for_rom_port(20, cancel, before=before)
+                port = flasher.wait_for_rom_port(30 if new_board else 20, cancel, before=before)
                 if cancel.is_set():
                     raise flasher.FlashError(T("cancelled"))
                 if not port:
-                    raise flasher.FlashError("the pad did not show up in update mode - unplug it, hold BOOT "
+                    raise flasher.FlashError(T("setup_not_found") if new_board else
+                                             "the pad did not show up in update mode - unplug it, hold BOOT "
                                              "while plugging it back in, then try again")
                 bridge.flash_stage.emit(T("prog_writing"))
-                flasher.flash(bundle, port, lambda f, s: bridge.flash_progress.emit(f, s), cancel)
+                progress = lambda f, s: bridge.flash_progress.emit(f, s)        # noqa: E731
+                stage = lambda name: bridge.flash_stage.emit(stages.get(name, ""))  # noqa: E731
+                if new_board:
+                    flasher.flash_new_board(bundle, port, progress, cancel, erase_all=erase, stage=stage)
+                else:
+                    flasher.flash(bundle, port, progress, cancel)
                 bridge.flash_stage.emit(T("prog_reconnect"))
-                flasher.wait_for_pad(25, cancel)
-                bridge.flash_done.emit(True, T("flash_ok", v=bundle.version))
+                back = flasher.wait_for_pad(25, cancel)
+                if new_board and not back:
+                    bridge.flash_done.emit(True, T("setup_ok_replug", v=bundle.version))
+                else:
+                    bridge.flash_done.emit(True, T("flash_ok", v=bundle.version))
             except Exception as e:
                 msg = str(e)
-                bridge.flash_done.emit(False, T("cancelled") if msg == "cancelled" else T("flash_failed", e=msg))
+                bridge.flash_done.emit(False, T("cancelled") if msg in ("cancelled", T("cancelled"))
+                                       else T("flash_failed", e=msg))
             finally:
                 link.resume()
         threading.Thread(target=work, daemon=True).start()

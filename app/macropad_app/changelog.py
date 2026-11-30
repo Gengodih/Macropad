@@ -2,6 +2,14 @@
 and put into the release, so the app can show what an update brings."""
 
 CHANGES = {
+    "1.7.0": {
+        "en": ["For developers: set up a brand-new T-Display-S3 straight from the app "
+               "(Update & Repair → New board), no PlatformIO or Arduino IDE needed",
+               "Pad firmware 2.3.3: the pad now shows \"DIY_Gengodih\" as its maker in Windows"],
+        "de": ["Für Entwickler: Ein neues T-Display-S3 lässt sich direkt in der App einrichten "
+               "(Update & Repair → Neues Board), ohne PlatformIO oder Arduino IDE",
+               "Pad-Firmware 2.3.3: Das Pad zeigt in Windows jetzt \"DIY_Gengodih\" als Hersteller"],
+    },
     "1.6.2": {
         "en": ["Pad firmware 2.3.2: the key lights no longer flash in wrong colours now and then "
                "(please flash it once under Pad firmware)"],

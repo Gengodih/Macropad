@@ -67,7 +67,7 @@
 #include "driver/rmt_encoder.h"
 
 // Firmware version, reported to the Macro Pad app (Update & Repair compares it).
-const char FW_VERSION[] = "2.3.2";
+const char FW_VERSION[] = "2.3.3";
 const uint8_t PROTO_VERSION = 4;   // settings messages understood by this firmware (2: backgrounds, 3: app keys, 4: widgets)
 #include "Aquarium.h"   // the aquarium scene (second file in this sketch folder)
 #include "Backgrounds.h"   // the other animated backgrounds
@@ -2181,7 +2181,7 @@ void setup() {
   Keyboard.begin();
   ConsumerControl.begin();
   USB.productName("ESP32 Macro Pad");
-  USB.manufacturerName("DIY");
+  USB.manufacturerName("DIY_Gengodih");
   USB.begin();
 
   initMatrix();

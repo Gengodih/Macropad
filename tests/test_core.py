@@ -341,6 +341,59 @@ class FlasherTests(unittest.TestCase):
                 flasher.flash(flasher.load_bundle(), "COM9", cancel=ev)
         self.assertEqual(str(cm.exception), "cancelled")
 
+    def test_new_board_erase_and_stages(self):
+        calls, stages = [], []
+
+        def main(args):
+            calls.append(args)
+            print("Connected to ESP32-S3 on COM9:")
+            print("Erasing flash memory (this may take a while)...")
+            for off in [int(a, 16) for a in args if a.startswith("0x")]:
+                print(f"Writing at {off:#010x} ━━━   100.0% 1kB/1kB [0s] ")
+        with mock.patch("esptool.main", main):
+            flasher.flash_new_board(flasher.load_bundle(), "COM9", stage=stages.append)
+        self.assertEqual(len(calls), 1)
+        self.assertIn("--erase-all", calls[0])
+        self.assertEqual(calls[0][calls[0].index("--before") + 1], "no-reset")
+        self.assertEqual(stages, ["erase", "write"])
+
+    def test_new_board_retries_with_reset(self):
+        """A board that still runs other firmware does not answer at first: the second
+        try lets esptool restart it into flash mode."""
+        calls = []
+
+        def main(args):
+            calls.append(args[args.index("--before") + 1])
+            if len(calls) == 1:
+                print("A fatal error occurred: Failed to connect to ESP32-S3: No serial data received.")
+                raise SystemExit(2)
+            print("Connected to ESP32-S3 on COM9:")
+        with mock.patch("esptool.main", main), mock.patch.object(flasher.time, "sleep", lambda s: None):
+            flasher.flash_new_board(flasher.load_bundle(), "COM9", erase_all=False)
+        self.assertEqual(calls, ["no-reset", "default-reset"])
+
+    def test_new_board_no_retry_after_connect(self):
+        calls = []
+
+        def main(args):
+            calls.append(1)
+            print("Connected to ESP32-S3 on COM9:")
+            print("A fatal error occurred: Packet content transfer stopped")
+            raise SystemExit(2)
+        with mock.patch("esptool.main", main):
+            with self.assertRaises(flasher.FlashError) as cm:
+                flasher.flash_new_board(flasher.load_bundle(), "COM9")
+        self.assertEqual(len(calls), 1)                # never writes twice once it talked to the chip
+        self.assertTrue(cm.exception.connected)
+
+    def test_normal_flash_keeps_settings(self):
+        calls = []
+        with mock.patch("esptool.main", lambda a: calls.append(a)):
+            flasher.flash(flasher.load_bundle(), "COM9")
+        self.assertNotIn("--erase-all", calls[0])
+        self.assertGreater(flasher.load_bundle().estimate_seconds(erase=True),
+                           flasher.load_bundle().estimate_seconds())
+
     def test_wait_for_rom_port(self):
         seq = iter([["COM7"], ["COM7"], [], [], ["COM9"], ["COM9"], ["COM9"], ["COM9"], ["COM9"], ["COM9"]] + [["COM9"]] * 50)
         with mock.patch.object(flasher, "rom_ports", side_effect=lambda: next(seq)), \

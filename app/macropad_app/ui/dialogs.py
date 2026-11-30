@@ -393,6 +393,74 @@ class ProgressDialog(QDialog):
         self._cancel()
 
 
+class BoardSetupDialog(QDialog):
+    """For developers: guides through the very first install on a new
+    T-Display-S3 (or one with other firmware) and shows when the board is in
+    flash mode. exec() is true when the user clicked Start; .erase tells
+    whether the whole flash should be wiped first."""
+
+    def __init__(self, parent, bundle, pad_connected):
+        super().__init__(parent)
+        from .. import flasher
+        from . import theme
+        self._rom_ports = flasher.rom_ports
+        self._green = theme.GREEN
+        self.pad_connected = pad_connected
+        self.setWindowTitle(T("setup_title"))
+        self.setModal(True)
+        self.setMinimumWidth(560)
+        lay = QVBoxLayout(self)
+        head = QLabel(T("setup_title"))
+        head.setObjectName("CardTitle")
+        lay.addWidget(head)
+        dev = QLabel(T("setup_dev", v=bundle.version))
+        dev.setWordWrap(True)
+        dev.setStyleSheet(f"color: {theme.YELLOW};")
+        lay.addWidget(dev)
+        steps = QLabel(T("setup_connected") if pad_connected else T("setup_steps"))
+        steps.setWordWrap(True)
+        steps.setTextFormat(Qt.RichText)
+        lay.addWidget(steps)
+        self.status = QLabel("")
+        self.status.setWordWrap(True)
+        lay.addWidget(self.status)
+        self.erase_box = QCheckBox(T("setup_erase"))
+        self.erase_box.setChecked(True)
+        lay.addWidget(self.erase_box)
+        hint = QLabel(T("setup_erase_hint"))
+        hint.setWordWrap(True)
+        hint.setObjectName("Note")
+        lay.addWidget(hint)
+        self.start = _buttons(self, lay, T("setup_start"))
+        self._timer = QTimer(self)
+        self._timer.timeout.connect(self._look)
+        self._timer.start(700)
+        self._look()
+
+    @property
+    def erase(self) -> bool:
+        return self.erase_box.isChecked()
+
+    def _look(self):
+        if self.pad_connected:
+            self.status.setText("")
+            self.status.setVisible(False)
+            self.start.setEnabled(True)
+            return
+        ports = self._rom_ports()
+        if ports:
+            self.status.setText("✓  " + T("setup_found", port=", ".join(ports)))
+            self.status.setStyleSheet(f"color: {self._green};")
+        else:
+            self.status.setText("…  " + T("setup_waiting"))
+            self.status.setStyleSheet("")
+        self.start.setEnabled(bool(ports))
+
+    def done(self, result):
+        self._timer.stop()
+        super().done(result)
+
+
 # ---------------------------------------------------------------------------
 #  Macros, tap / hold keys, profiles
 # ---------------------------------------------------------------------------

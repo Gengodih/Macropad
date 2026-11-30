@@ -345,6 +345,50 @@ class WindowTests(unittest.TestCase):
             self.assertFalse(home.exists())
             self.assertNotIn(h, logging.getLogger().handlers)
 
+    def test_board_setup_dialog_waits_for_flash_mode(self):
+        from macropad_app import flasher
+        ports = []
+        with mock.patch.object(flasher, "rom_ports", lambda: list(ports)):
+            d = self.dialogs.BoardSetupDialog(self.win, self.win.bundle, pad_connected=False)
+            self.assertFalse(d.start.isEnabled())
+            ports.append("COM7")
+            d._look()
+            self.assertTrue(d.start.isEnabled())
+            self.assertIn("COM7", d.status.text())
+            self.assertTrue(d.erase)
+            d.reject()
+        d = self.dialogs.BoardSetupDialog(self.win, self.win.bundle, pad_connected=True)
+        self.assertTrue(d.start.isEnabled())          # a connected pad is restarted into flash mode itself
+        d.reject()
+
+    def test_setup_board_flashes_with_erase(self):
+        from macropad_app import flasher
+        w = self.win
+        got, paused = [], []
+
+        class Accept:
+            erase = True
+
+            def __init__(self, *a):
+                pass
+
+            def exec(self):
+                return True
+        w.link.pause = lambda enter_bootloader=False, timeout=5.0: paused.append(enter_bootloader) or True
+        w.link.resume = lambda: None
+        with mock.patch.object(self.dialogs, "BoardSetupDialog", Accept), \
+             mock.patch.object(flasher, "wait_for_rom_port", lambda *a, **k: "COM7"), \
+             mock.patch.object(flasher, "flash_new_board",
+                               lambda b, port, p, c, erase_all, stage: got.append((port, erase_all))), \
+             mock.patch.object(flasher, "wait_for_pad", lambda *a, **k: True):
+            w.setup_board()
+            self.assertTrue(wait_for(lambda: not w.flashing, 10))
+        self.assertEqual(got, [("COM7", True)])
+        self.assertEqual(paused, [False])              # no pad connected: nothing to restart
+        self.assertTrue(self.settings.data["pad_sync_pending"])
+        self.assertIn(w.bundle.version, w._progress.stage.text())
+        w._progress.accept()
+
     def test_language_switch_rebuilds(self):
         w = self.win
         w.draft["app_language"] = "de"

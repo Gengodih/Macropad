@@ -6,6 +6,10 @@ The firmware ships with the app (resources/firmware):
                      "parts": [{"offset": "0x0", "file": "bootloader.bin", "sha256": "..."}, ...]}
 Only bootloader, partition table, boot_app0 and the program are written, so
 the pad's saved settings (its NVS area) stay as they are.
+
+For developers, flash_new_board() does the very first install on a new
+T-Display-S3 (or one with other firmware): optionally erases the whole flash
+first, so nothing of the old firmware stays behind.
 """
 
 import contextlib
@@ -29,10 +33,15 @@ log = logging.getLogger("macropad.flash")
 BAUD = 921600
 _PERCENT = re.compile(r"(\d{1,3}(?:\.\d+)?)\s*%")
 _WRITING = re.compile(r"Writing at 0x([0-9a-fA-F]+)")
+# lines esptool prints once it talks to the chip (before that a retry is safe)
+_CONNECTED = ("Connected to", "Chip type", "Chip is", "Stub flasher running", "Erasing", "Writing at",
+              "Flash will be erased")
 
 
 class FlashError(Exception):
-    pass
+    def __init__(self, message="", connected=False):
+        super().__init__(message)
+        self.connected = connected      # esptool reached the chip before it failed
 
 
 @dataclass
@@ -44,9 +53,10 @@ class Bundle:
     def total(self):
         return sum(size for _, _, size in self.parts)
 
-    def estimate_seconds(self) -> int:
-        # restart + about 40 kB/s of compressed writing, plus reconnect
-        return int(12 + self.total / 60000)
+    def estimate_seconds(self, erase=False) -> int:
+        # restart + about 40 kB/s of compressed writing, plus reconnect;
+        # erasing all 16 MB of the T-Display-S3 adds up to about half a minute
+        return int(12 + self.total / 60000 + (35 if erase else 0))
 
 
 def load_bundle(folder: Path | None = None) -> Bundle:
@@ -115,10 +125,13 @@ class _Capture(io.TextIOBase):
     """Collects esptool's output, turns its progress lines into a fraction and
     stops esptool (by raising) when the user cancels."""
 
-    def __init__(self, parts, progress, cancel):
+    def __init__(self, parts, progress, cancel, stage=None):
         self.parts = sorted(parts, key=lambda x: x[0])
         self.total = max(1, sum(size for _, _, size in self.parts))
-        self.progress, self.cancel = progress, cancel
+        self.progress, self.cancel, self.stage = progress, cancel, stage
+        self.connected = False
+        self._stage_now = ""
+        self._writing = False
         self.tail = []
         self.start = time.monotonic()
         self.part = 0
@@ -146,6 +159,15 @@ class _Capture(io.TextIOBase):
     def _line(self, line):
         self.tail = (self.tail + [line])[-15:]
         log.debug("esptool: %s", line)
+        if not self.connected and any(k in line for k in _CONNECTED):
+            self.connected = True
+        if line.startswith("Erasing flash memory"):
+            self._set_stage("erase")
+        elif line.startswith("Writing at"):
+            self._set_stage("write")
+            if not self._writing:
+                self._writing = True
+                self.start = time.monotonic()      # time left counts from the first write, not the erase
         addr = _WRITING.search(line)
         if addr:
             a = int(addr.group(1), 16)
@@ -161,6 +183,12 @@ class _Capture(io.TextIOBase):
             left = elapsed / frac - elapsed if frac > 0.05 else None
             self.progress(frac, left)
 
+    def _set_stage(self, name):
+        if name != self._stage_now:
+            self._stage_now = name
+            if self.stage:
+                self.stage(name)
+
     def flush(self):
         pass
 
@@ -168,29 +196,48 @@ class _Capture(io.TextIOBase):
 _esptool_lock = threading.Lock()
 
 
-def flash(bundle: Bundle, port: str, progress=None, cancel=None) -> None:
+def flash(bundle: Bundle, port: str, progress=None, cancel=None, erase_all=False,
+          before="no-reset", stage=None) -> None:
     """Writes the bundle with esptool (inside this process, so it works in the
-    built app without a console). progress(fraction 0-1, seconds_left or None)."""
+    built app without a console). progress(fraction 0-1, seconds_left or None),
+    stage("erase" | "write"). erase_all wipes the whole flash first (settings too)."""
     import esptool
     args = ["--chip", "esp32s3", "--port", port, "--baud", str(BAUD),
-            "--before", "no-reset", "--after", "hard-reset", "write-flash", "-z"]
+            "--before", before, "--after", "hard-reset", "write-flash", "-z"]
+    if erase_all:
+        args.append("--erase-all")
     for offset, f, _ in bundle.parts:
         args += [hex(offset), str(f)]
     log.info("Flashing on %s: %s", port, " ".join(args))
-    cap = _Capture(bundle.parts, progress, cancel)
+    cap = _Capture(bundle.parts, progress, cancel, stage)
     with _esptool_lock, contextlib.redirect_stdout(cap), contextlib.redirect_stderr(cap):
         try:
             esptool.main(args)
-        except FlashError:
-            raise
+        except FlashError as e:
+            raise FlashError(str(e), cap.connected) from None
         except SystemExit as e:
             if e.code not in (0, None):
-                raise FlashError(_hint(cap.tail) or f"esptool stopped (code {e.code})") from None
+                raise FlashError(_hint(cap.tail) or f"esptool stopped (code {e.code})", cap.connected) from None
         except Exception as e:   # esptool's FatalError and serial errors
-            raise FlashError(str(e) or _hint(cap.tail) or type(e).__name__) from None
+            raise FlashError(str(e) or _hint(cap.tail) or type(e).__name__, cap.connected) from None
     log.info("esptool finished: %s", " | ".join(cap.tail[-3:]))
     if progress:
         progress(1.0, 0)
+
+
+def flash_new_board(bundle: Bundle, port: str, progress=None, cancel=None, erase_all=True, stage=None) -> None:
+    """Developer tool: first install on a board that does not run the Macro Pad
+    firmware yet. A board put into flash mode by hand (BOOT + RST) is written
+    straight away. A board that still runs other firmware over the chip's own
+    USB port is first restarted into flash mode by esptool (second try)."""
+    try:
+        flash(bundle, port, progress, cancel, erase_all=erase_all, before="no-reset", stage=stage)
+    except FlashError as e:
+        if str(e) == "cancelled" or e.connected or (cancel is not None and cancel.is_set()):
+            raise
+        log.info("No answer in flash mode (%s) - trying again with a reset into flash mode", e)
+        time.sleep(0.5)
+        flash(bundle, port, progress, cancel, erase_all=erase_all, before="default-reset", stage=stage)
 
 
 def _hint(tail):

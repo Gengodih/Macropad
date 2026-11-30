@@ -250,6 +250,55 @@ TEXTS = {
                      "Der Installer startet jetzt. Die App schließt sich und öffnet sich danach wieder."),
     "flash_ok": ("Firmware v{v} is on the pad.", "Firmware v{v} ist auf dem Pad."),
     "flash_failed": ("Flashing did not work: {e}", "Flashen hat nicht geklappt: {e}"),
+    # --- developer: first install on a new board ---
+    "setup_card": ("New board (for developers)", "Neues Board (für Entwickler)"),
+    "setup_card_text": ("For developers: puts the Macro Pad firmware onto a brand-new T-Display-S3, or one with "
+                        "other firmware on it. You do not need PlatformIO or the Arduino IDE for this, only a "
+                        "USB-C data cable.",
+                        "Für Entwickler: Spielt die Macro-Pad-Firmware auf ein neues T-Display-S3 oder eins "
+                        "mit anderer Firmware. PlatformIO oder die Arduino IDE brauchst du dafür nicht, nur ein "
+                        "USB-C-Datenkabel."),
+    "setup_open": ("Set up board...", "Board einrichten..."),
+    "setup_title": ("Set up a new board", "Neues Board einrichten"),
+    "setup_dev": ("For developers: this writes the Macro Pad firmware v{v} onto an ESP32-S3 board "
+                  "(LilyGO T-Display-S3) for the first time.",
+                  "Für Entwickler: Spielt die Macro-Pad-Firmware v{v} zum ersten Mal auf ein ESP32-S3-Board "
+                  "(LilyGO T-Display-S3)."),
+    "setup_steps": ("1. Unplug your finished Macro Pad, if one is connected.<br>"
+                    "2. Connect the new board with a USB-C data cable.<br>"
+                    "3. Hold the <b>BOOT</b> button, press <b>RST</b> once, then let go of BOOT "
+                    "(or hold BOOT while you plug the cable in).<br>"
+                    "4. As soon as the board shows up below, click Start.",
+                    "1. Steck dein fertiges Macro Pad ab, falls eins verbunden ist.<br>"
+                    "2. Schließ das neue Board mit einem USB-C-Datenkabel an.<br>"
+                    "3. Halte die Taste <b>BOOT</b> gedrückt, drück einmal <b>RST</b> und lass BOOT dann los "
+                    "(oder halte BOOT beim Einstecken gedrückt).<br>"
+                    "4. Sobald das Board unten erscheint, klick auf Starten."),
+    "setup_connected": ("A Macro Pad is connected right now. Start installs the firmware on <b>this</b> pad again. "
+                        "To set up a different board, unplug the Macro Pad first and open this window again.",
+                        "Gerade ist ein Macro Pad verbunden. Starten installiert die Firmware auf <b>diesem</b> Pad "
+                        "neu. Willst du ein anderes Board einrichten, steck das Macro Pad vorher ab und öffne "
+                        "dieses Fenster noch einmal."),
+    "setup_waiting": ("Waiting for a board in flash mode...", "Warte auf ein Board im Flash-Modus..."),
+    "setup_found": ("Board found on {port}.", "Board gefunden an {port}."),
+    "setup_erase": ("Erase the whole flash first (recommended)", "Vorher den ganzen Speicher löschen (empfohlen)"),
+    "setup_erase_hint": ("Removes the old firmware and everything it saved, so nothing of it stays behind. "
+                         "On a Macro Pad this also clears its saved settings and picture; the app sends them "
+                         "again afterwards.",
+                         "Entfernt die alte Firmware und alles, was sie gespeichert hat, damit nichts davon "
+                         "übrig bleibt. Bei einem Macro Pad löscht das auch seine Einstellungen und sein Bild; "
+                         "die App schickt beides danach neu."),
+    "setup_start": ("Start", "Starten"),
+    "setup_not_found": ("no board in flash mode found - hold BOOT, press RST once, let go of BOOT, then try again",
+                        "kein Board im Flash-Modus gefunden - BOOT gedrückt halten, einmal RST drücken, BOOT "
+                        "loslassen und noch einmal versuchen"),
+    "setup_ok_replug": ("Firmware v{v} is on the board. If its screen stays dark, press RST once or plug it in again.",
+                        "Firmware v{v} ist auf dem Board. Bleibt der Bildschirm dunkel, drück einmal RST oder "
+                        "steck es neu ein."),
+    "prog_setup": ("Setting up the board", "Board wird eingerichtet"),
+    "prog_find_board": ("Looking for the board in flash mode...", "Suche das Board im Flash-Modus..."),
+    "prog_erasing": ("Erasing the flash (takes up to a minute)...",
+                     "Speicher wird gelöscht (dauert bis zu einer Minute)..."),
     "cancelled": ("Cancelled.", "Abgebrochen."),
     "sec": ("{n} s", "{n} s"),
     "min": ("{n} min", "{n} min"),

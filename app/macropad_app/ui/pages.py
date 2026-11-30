@@ -1018,6 +1018,16 @@ class UpdatePage(Page):
         rep.add(label(T("repair_pad"), "Note"))
         self.col.addWidget(rep)
 
+        dev = Card(T("setup_card"))
+        dev.add(label(T("setup_card_text"), "Hint"))
+        r = QHBoxLayout()
+        self.setup_btn = QPushButton(T("setup_open"))
+        self.setup_btn.clicked.connect(self.ctx.setup_board)
+        r.addWidget(self.setup_btn)
+        r.addStretch()
+        dev.layout_.addLayout(r)
+        self.col.addWidget(dev)
+
     def _notes_html(self):
         """Short list of changes: the available update first, then the installed version and older ones."""
         import html
@@ -1065,6 +1075,7 @@ class UpdatePage(Page):
         self.fw_state.setText(T("fw_newer_avail") if c.firmware_outdated else "")
         self.fw_state.setStyleSheet(f"color: {theme.YELLOW};" if c.firmware_outdated else "")
         self.flash_btn.setEnabled(bool(c.bundle))
+        self.setup_btn.setEnabled(bool(c.bundle) and not c.flashing)
         self.flash_btn.setObjectName("Primary" if c.firmware_outdated else "")
         self.flash_btn.style().unpolish(self.flash_btn)
         self.flash_btn.style().polish(self.flash_btn)

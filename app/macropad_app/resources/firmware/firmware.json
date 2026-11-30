@@ -1,5 +1,5 @@
 {
-  "version": "2.3.2",
+  "version": "2.3.3",
   "chip": "esp32s3",
   "parts": [
     {
@@ -20,7 +20,7 @@
     {
       "offset": "0x10000",
       "file": "app.bin",
-      "sha256": "1a1b4354e87c1b9bd90b96316b55484ccf4265db8886abb6bc66eed2f8251a68"
+      "sha256": "090da8de696876c911169191eaf4955ae1742297e828e9f00ab3fdd287b4805a"
     }
   ]
 }
